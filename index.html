@@ -35,13 +35,14 @@
   #regView label { display: block; font-size: 15px; margin: 12px 0 4px; font-weight: 600; }
   #regView input { width: 100%; padding: 12px; font-size: 17px; border: 1px solid #d0d5dd; border-radius: 10px; font-family: inherit; }
   #btnReg { width: 100%; margin-top: 18px; background: #06c755; }
+  #confirm[hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <header>
   <div id="who">กำลังโหลด...</div>
   <div id="clock"></div>
-  <div style="font-size:11px;opacity:.7">v8</div>
+  <div style="font-size:11px;opacity:.7">v9</div>
 </header>
 <main>
   <div id="regView" hidden>
@@ -69,6 +70,14 @@
   <div id="today"></div>
   </div>
 </main>
+<div id="confirm" hidden style="position:fixed;inset:0;background:rgba(16,24,40,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:10">
+  <div style="background:#fff;border-radius:16px;padding:20px;max-width:420px;width:100%">
+    <div id="cfText" style="font-size:18px;white-space:pre-line;margin-bottom:16px;line-height:1.5"></div>
+    <button id="cfYes" style="width:100%;background:#06c755;margin-bottom:10px"></button>
+    <button id="cfNo" style="width:100%;background:#475467;font-size:16px;margin-bottom:10px"></button>
+    <button id="cfCancel" style="width:100%;background:#fff;color:#475467;font-size:16px;padding:10px 0">ยกเลิก</button>
+  </div>
+</div>
 
 <script>
 // ====== ตั้งค่า (แก้ตรงนี้) ======
@@ -77,6 +86,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbw2Ayz1BGneqqwcghnra2Pl
 const MAX_GPS_AGE_MS = 60 * 1000;
 
 const $ = id => document.getElementById(id);
+let lastToday = null;
 let userName = '', approved = false, camOk = false, pos = null, busy = false, blocked = false;
 
 function showMsg(text, kind) { const m = $('msg'); m.textContent = text; m.className = kind || ''; }
@@ -90,6 +100,7 @@ function updateButtons() {
 function renderToday(list) {
   const st = $('status');
   const lastRec = list && list.length ? list[list.length - 1] : null;
+  lastToday = lastRec;
   if (lastRec && lastRec.type === 'เข้างาน') {
     st.textContent = `🟢 ตอนนี้อยู่ที่ ${lastRec.site} ตั้งแต่ ${lastRec.time} น. — ถ้าจะย้ายไซต์ กด "ออกงาน" ก่อนออกจากไซต์นี้`;
     st.hidden = false;
@@ -173,8 +184,33 @@ function capturePhoto() {
   return c.toDataURL('image/jpeg', 0.65);
 }
 
+// กันกดผิด: ถามก่อนถ้ากดซ้ำประเภทเดิมกับครั้งล่าสุดของวันนี้
+function askConfirm(text, yesLabel, noLabel) {
+  return new Promise(resolve => {
+    $('cfText').textContent = text;
+    $('cfYes').textContent = yesLabel;
+    $('cfNo').textContent = noLabel;
+    $('confirm').hidden = false;
+    const done = v => { $('confirm').hidden = true; resolve(v); };
+    $('cfYes').onclick = () => done('yes');
+    $('cfNo').onclick = () => done('no');
+    $('cfCancel').onclick = () => done('cancel');
+  });
+}
+
 async function send(type) {
   if (busy) return;
+  if (lastToday && type === 'in' && lastToday.type === 'เข้างาน') {
+    const a = await askConfirm(`คุณเข้างานที่ ${lastToday.site} แล้วตั้งแต่ ${lastToday.time} น.\nต้องการ "ออกงาน" ใช่ไหม?`,
+      'ใช่ ออกงาน', 'ไม่ใช่ เข้างานใหม่ (ย้ายไซต์)');
+    if (a === 'cancel') return;
+    if (a === 'yes') type = 'out';
+  } else if (lastToday && type === 'out' && lastToday.type === 'ออกงาน') {
+    const a = await askConfirm(`คุณออกงานจาก ${lastToday.site} ไปแล้วเมื่อ ${lastToday.time} น.\nต้องการ "เข้างาน" ใช่ไหม?`,
+      'ใช่ เข้างาน', 'ไม่ใช่ ออกงานอีกครั้ง');
+    if (a === 'cancel') return;
+    if (a === 'yes') type = 'in';
+  }
   busy = true; updateButtons();
   showMsg('⏳ กำลังบันทึก ประมาณ 3–5 วินาที อย่าเพิ่งปิดหน้านี้', 'warn');
   try {

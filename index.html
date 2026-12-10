@@ -170,7 +170,8 @@ function chatNote(t) { const n = $('chatNote'); n.textContent = t; n.hidden = !t
 
 async function postToChat(r) {
   try {
-    if (!liff.isApiAvailable('sendMessages')) {
+    const ctx = liff.getContext();
+    if (!ctx || !['utou', 'group', 'room', 'square_chat'].includes(ctx.type)) {
       chatNote('ℹ️ ไม่ได้ส่งข้อความเข้าแชท: กรุณาเปิดหน้านี้จากปุ่มเมนูในแชท LINE OA');
       return;
     }

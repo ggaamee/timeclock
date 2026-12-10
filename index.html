@@ -55,7 +55,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbw2Ayz1BGneqqwcghnra2Pl
 const MAX_GPS_AGE_MS = 60 * 1000;
 
 const $ = id => document.getElementById(id);
-let userName = '', approved = false, camOk = false, pos = null, busy = false;
+let userName = '', approved = false, camOk = false, pos = null, busy = false, blocked = false;
 
 function showMsg(text, kind) { const m = $('msg'); m.textContent = text; m.className = kind || ''; }
 
@@ -92,6 +92,7 @@ async function startCamera() {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false,
     });
+    if (blocked) { stream.getTracks().forEach(t => t.stop()); return; }
     $('video').srcObject = stream;
     camOk = true;
   } catch (e) {
@@ -100,10 +101,16 @@ async function startCamera() {
   updateButtons();
 }
 
+function stopCamera() {
+  const s = $('video').srcObject;
+  if (s) s.getTracks().forEach(t => t.stop());
+  camOk = false;
+}
+
 function startGps() {
   if (!navigator.geolocation) { $('gps').textContent = 'มือถือไม่รองรับ GPS'; return; }
   navigator.geolocation.watchPosition(p => {
-    pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, time: Date.now() };
+    pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, time: p.timestamp || Date.now() };
     const g = $('gps');
     g.textContent = `📍 GPS พร้อม (คลาดเคลื่อน ±${Math.round(pos.acc)} ม.)`;
     g.className = 'pill ' + (pos.acc <= 100 ? 'good' : 'bad');
@@ -114,7 +121,8 @@ function startGps() {
       ? 'ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง กรุณาเปิด Location ให้ LINE'
       : 'หาตำแหน่งไม่ได้ ลองออกไปที่โล่ง';
     g.className = 'pill bad';
-  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 });
+  // ใช้ตำแหน่งล่าสุดที่เครื่องจำไว้ (ไม่เกิน 30 วิ) ให้ขึ้นเร็ว แล้วค่อยอัปเดตให้แม่นขึ้นเรื่อยๆ
 }
 
 function capturePhoto() {
@@ -162,20 +170,26 @@ async function main() {
     if (!liff.isInClient()) { $('who').textContent = 'กรุณาเปิดผ่านแอป LINE เท่านั้น'; return; }
     if (!liff.isLoggedIn()) { liff.login(); return; }
 
+    // เปิดกล้องและ GPS ทันที พร้อมกับตรวจสิทธิ์ที่หลังบ้าน (ไม่ต้องรอกัน)
+    $('who').textContent = 'กำลังตรวจสอบสิทธิ์...';
+    startCamera();
+    startGps();
+
     const info = await api({ action: 'init' });
     userName = info.name;
     $('who').textContent = 'สวัสดี ' + info.name;
     renderToday(info.today);
 
     if (info.status !== 'อนุมัติ') {
+      blocked = true;
+      stopCamera();
       showMsg(info.status === 'รออนุมัติ'
         ? 'ลงทะเบียนเรียบร้อย กรุณารอหัวหน้าอนุมัติ'
         : 'บัญชีถูกระงับ กรุณาติดต่อหัวหน้า', 'warn');
       return;
     }
     approved = true;
-    startCamera();
-    startGps();
+    updateButtons();
   } catch (e) {
     showMsg('❌ ' + e.message, 'err');
   }

@@ -42,7 +42,7 @@
 <header>
   <div id="who">กำลังโหลด...</div>
   <div id="clock"></div>
-  <div style="font-size:11px;opacity:.7">v11</div>
+  <div style="font-size:11px;opacity:.7">v12</div>
 </header>
 <main>
   <div id="regView" hidden>
@@ -54,6 +54,17 @@
     <input id="fPhone" type="tel" inputmode="tel" placeholder="08x-xxx-xxxx">
     <button id="btnReg">ส่งคำขอลงทะเบียน</button>
     <div id="regMsg" style="margin-top:12px;text-align:center"></div>
+  </div>
+  <div id="pendingView" hidden style="background:#fff;border-radius:14px;padding:24px 18px;text-align:center">
+    <div style="font-size:56px;line-height:1">⏳</div>
+    <h2 style="margin:12px 0 6px;font-size:22px;color:#b54708">รออนุมัติ</h2>
+    <p style="margin:0 0 14px;font-size:16px;color:#344054">ส่งคำขอลงทะเบียนเรียบร้อยแล้ว</p>
+    <div id="pdInfo" style="background:#f9fafb;border-radius:10px;padding:12px;font-size:15px;text-align:left;line-height:1.7;margin-bottom:14px"></div>
+    <div style="background:#fffaeb;border:1px solid #fedf89;border-radius:10px;padding:12px;font-size:15px;color:#93370d;text-align:left;line-height:1.6">
+      📢 กรุณา<b>แจ้งหัวหน้างานหรือผู้ดูแลระบบ</b>ให้อนุมัติบัญชีของคุณ<br>
+      เมื่ออนุมัติแล้ว กดปุ่ม <b>"ลงเวลา"</b> ในเมนูด้านล่างแชทได้เลย
+    </div>
+    <button id="btnEdit" style="width:100%;margin-top:16px;background:#fff;color:#475467;border:1px solid #d0d5dd;font-size:16px;padding:12px 0">✏️ แก้ไขข้อมูล</button>
   </div>
   <div id="clockView">
   <div id="camWrap"><video id="video" autoplay playsinline muted></video></div>
@@ -275,6 +286,25 @@ async function postToChat(r) {
   }
 }
 
+function showPending(fullName, phone) {
+  $('clockView').hidden = true;
+  $('regView').hidden = true;
+  $('pendingView').hidden = false;
+  const box = $('pdInfo');
+  box.textContent = '';
+  [['👤 ชื่อ', fullName], ['📞 เบอร์โทร', phone]].forEach(([k, v]) => {
+    const d = document.createElement('div');
+    d.textContent = `${k}: ${v || '-'}`;
+    box.appendChild(d);
+  });
+  $('btnEdit').onclick = () => {
+    $('pendingView').hidden = true;
+    showRegister({ fullName, phone }, 'แก้ไขข้อมูลแล้วกดส่งอีกครั้ง');
+    $('btnReg').disabled = false;
+    $('btnReg').textContent = 'บันทึกการแก้ไข';
+  };
+}
+
 function showRegister(info, note) {
   $('clockView').hidden = true;
   $('regView').hidden = false;
@@ -295,8 +325,8 @@ async function submitRegister() {
       m.style.color = '#067647'; m.textContent = '✅ บัญชีนี้อนุมัติแล้ว ใช้ปุ่ม "ลงเวลา" ในเมนูได้เลย';
       return;
     }
-    m.style.color = '#067647';
-    m.textContent = '✅ ส่งคำขอแล้ว กรุณารอหัวหน้าอนุมัติ แล้วกดปุ่ม "ลงเวลา" ในเมนู';
+    m.textContent = '';
+    showPending(fullName, phone);
     try {
       const ctx = liff.getContext();
       if (ctx && ['utou', 'group', 'room', 'square_chat'].includes(ctx.type)) {
@@ -355,7 +385,8 @@ async function main() {
         $('regView').hidden = false;
         $('regView').innerHTML = '<h2>⛔ บัญชีถูกระงับ</h2><p>กรุณาติดต่อหัวหน้า</p>';
       } else {
-        showRegister(info, info.status === 'รออนุมัติ' ? 'ส่งคำขอไปแล้ว กำลังรออนุมัติ (แก้ข้อมูลแล้วส่งใหม่ได้)' : '');
+        if (info.status === 'รออนุมัติ') showPending(info.fullName, info.phone);
+        else showRegister(info, '');
       }
       return;
     }
@@ -366,10 +397,10 @@ async function main() {
       stopCamera();
       if (info.status === 'ยังไม่ลงทะเบียน') {
         showRegister(null, 'ยังไม่ได้ลงทะเบียน กรุณากรอกข้อมูลก่อนใช้งาน');
+      } else if (info.status === 'รออนุมัติ') {
+        showPending(info.fullName, info.phone);
       } else {
-        showMsg(info.status === 'รออนุมัติ'
-          ? 'ส่งคำขอลงทะเบียนแล้ว กรุณารอหัวหน้าอนุมัติ'
-          : 'บัญชีถูกระงับ กรุณาติดต่อหัวหน้า', 'warn');
+        showMsg('บัญชีถูกระงับ กรุณาติดต่อหัวหน้า', 'warn');
       }
       return;
     }

@@ -155,11 +155,27 @@ async function send(type) {
     const photo = capturePhoto();
     const r = await api({ action: 'check', type, lat: pos.lat, lng: pos.lng, accuracy: pos.acc, photo });
     showMsg(`✅ ${r.type}สำเร็จ ${r.time} น. — ${r.site}`, 'ok');
+    postToChat(r);
     renderToday(r.today);
   } catch (e) {
     showMsg('❌ ' + e.message, 'err');
   } finally {
     busy = false; updateButtons();
+  }
+}
+
+// ส่งข้อความยืนยันเข้าห้องแชทที่เปิดหน้านี้มา (ต้องเปิด scope chat_message.write ใน LIFF)
+async function postToChat(r) {
+  try {
+    if (!liff.isApiAvailable || !liff.isApiAvailable('sendMessages')) return;
+    const date = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
+    const icon = r.type === 'เข้างาน' ? '🟢' : '🔴';
+    await liff.sendMessages([{
+      type: 'text',
+      text: `${icon} ${r.type}แล้ว\n📍 ${r.site}\n🕗 ${date} เวลา ${r.time.slice(0, 5)} น.\n👤 ${userName}`,
+    }]);
+  } catch (e) {
+    console.log('ส่งข้อความเข้าแชทไม่ได้', e); // ไม่กระทบการลงเวลา
   }
 }
 

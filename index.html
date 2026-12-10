@@ -35,10 +35,12 @@
 <header>
   <div id="who">กำลังโหลด...</div>
   <div id="clock"></div>
+  <div style="font-size:11px;opacity:.7">v7</div>
 </header>
 <main>
   <div id="camWrap"><video id="video" autoplay playsinline muted></video></div>
   <canvas id="canvas" hidden></canvas>
+  <div id="status" hidden style="margin:12px 0 0;padding:10px 12px;border-radius:12px;background:#ecfdf3;color:#067647;font-size:14px"></div>
   <div id="gps" class="pill">กำลังหาตำแหน่ง GPS...</div>
   <div class="btns">
     <button id="btnIn" disabled>เข้างาน</button>
@@ -68,6 +70,12 @@ function updateButtons() {
 }
 
 function renderToday(list) {
+  const st = $('status');
+  const lastRec = list && list.length ? list[list.length - 1] : null;
+  if (lastRec && lastRec.type === 'เข้างาน') {
+    st.textContent = `🟢 ตอนนี้อยู่ที่ ${lastRec.site} ตั้งแต่ ${lastRec.time} น. — ถ้าจะย้ายไซต์ กด "ออกงาน" ก่อนออกจากไซต์นี้`;
+    st.hidden = false;
+  } else st.hidden = true;
   const box = $('today');
   if (!list || !list.length) { box.innerHTML = '<h3>วันนี้</h3>ยังไม่มีการลงเวลา'; return; }
   box.innerHTML = '<h3>วันนี้</h3>';
@@ -169,26 +177,33 @@ async function send(type) {
 function chatNote(t) { const n = $('chatNote'); n.textContent = t; n.hidden = !t; }
 
 async function postToChat(r) {
+  const ctx = liff.getContext();
+  if (!ctx || !['utou', 'group', 'room', 'square_chat'].includes(ctx.type)) {
+    chatNote('ℹ️ ไม่ได้ส่งข้อความเข้าแชท: กรุณาเปิดหน้านี้จากปุ่มเมนูในแชท LINE OA');
+    return;
+  }
+  const date = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
+  const icon = r.type === 'เข้างาน' ? '🟢' : '🔴';
+  const text = `${icon} ${r.type}แล้ว\n📍 ${r.site}\n🕗 ${date} เวลา ${r.time.slice(0, 5)} น.\n👤 ${userName}`;
   try {
-    const ctx = liff.getContext();
-    if (!ctx || !['utou', 'group', 'room', 'square_chat'].includes(ctx.type)) {
-      chatNote('ℹ️ ไม่ได้ส่งข้อความเข้าแชท: กรุณาเปิดหน้านี้จากปุ่มเมนูในแชท LINE OA');
-      return;
+    const msgs = [];
+    if (r.imageUrl) msgs.push({ type: 'image', originalContentUrl: r.imageUrl, previewImageUrl: r.previewUrl });
+    msgs.push({ type: 'text', text });
+    try {
+      await liff.sendMessages(msgs);
+    } catch (imgErr) {
+      if (msgs.length > 1 && !/permission|scope/i.test(imgErr.message || '') && imgErr.code !== '403' && imgErr.code !== 403) {
+        await liff.sendMessages([{ type: 'text', text }]); // ส่งรูปไม่ได้ ส่งข้อความอย่างเดียว
+      } else throw imgErr;
     }
-    const perm = await liff.permission.query('chat_message.write');
-    if (perm.state !== 'granted') {
-      await liff.permission.requestAll(); // เปิดหน้าขออนุญาตของ LINE
-      return;
-    }
-    const date = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
-    const icon = r.type === 'เข้างาน' ? '🟢' : '🔴';
-    await liff.sendMessages([{
-      type: 'text',
-      text: `${icon} ${r.type}แล้ว\n📍 ${r.site}\n🕗 ${date} เวลา ${r.time.slice(0, 5)} น.\n👤 ${userName}`,
-    }]);
     chatNote('');
   } catch (e) {
-    chatNote('ℹ️ ส่งข้อความเข้าแชทไม่ได้ (' + (e.code || '') + ' ' + (e.message || e) + ')');
+    if (e.code === '403' || e.code === 403 || /permission|scope/i.test(e.message || '')) {
+      chatNote('ℹ️ กรุณากดอนุญาตให้ส่งข้อความ แล้วลงเวลาครั้งถัดไปจะส่งเข้าแชทได้');
+      try { await liff.permission.requestAll(); } catch (_) {}
+    } else {
+      chatNote('ℹ️ ส่งข้อความเข้าแชทไม่ได้ (' + (e.code || '') + ' ' + (e.message || e) + ')');
+    }
   }
 }
 

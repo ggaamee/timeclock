@@ -42,7 +42,7 @@
 <header>
   <div id="who">กำลังโหลด...</div>
   <div id="clock"></div>
-  <div style="font-size:11px;opacity:.7">v10</div>
+  <div style="font-size:11px;opacity:.7">v11</div>
 </header>
 <main>
   <div id="regView" hidden>
@@ -185,17 +185,17 @@ function startGps() {
 function capturePhoto() {
   const v = $('video'), c = $('canvas');
   if (!v.videoWidth) throw new Error('กล้องยังไม่พร้อม');
-  const w = 480, h = Math.round(v.videoHeight * w / v.videoWidth);
+  const w = 360, h = Math.round(v.videoHeight * w / v.videoWidth);
   c.width = w; c.height = h;
   const ctx = c.getContext('2d');
   ctx.drawImage(v, 0, 0, w, h);
   // ประทับข้อความลงบนรูป (เวลาจริงที่ใช้คือเวลาเซิร์ฟเวอร์ในชีต)
   ctx.fillStyle = 'rgba(0,0,0,.55)';
-  ctx.fillRect(0, h - 32, w, 32);
+  ctx.fillRect(0, h - 26, w, 26);
   ctx.fillStyle = '#fff';
-  ctx.font = 'bold 15px sans-serif';
-  ctx.fillText(`${new Date().toLocaleString('th-TH')}  ${userName}`, 10, h - 11);
-  return c.toDataURL('image/jpeg', 0.65);
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillText(`${new Date().toLocaleString('th-TH')}  ${userName}`, 8, h - 9);
+  return c.toDataURL('image/jpeg', 0.5);
 }
 
 // กันกดผิด: ถามก่อนถ้ากดซ้ำประเภทเดิมกับครั้งล่าสุดของวันนี้

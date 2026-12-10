@@ -42,7 +42,7 @@
 <header>
   <div id="who">กำลังโหลด...</div>
   <div id="clock"></div>
-  <div style="font-size:11px;opacity:.7">v9</div>
+  <div style="font-size:11px;opacity:.7">v10</div>
 </header>
 <main>
   <div id="regView" hidden>
@@ -115,13 +115,27 @@ function renderToday(list) {
   });
 }
 
-async function api(body) {
+async function api(body, timeoutMs) {
   // ไม่ใส่ header Content-Type เพื่อหลีกเลี่ยง CORS preflight ของ Apps Script
-  const res = await fetch(API_URL, {
-    method: 'POST',
-    body: JSON.stringify(Object.assign({}, body, { idToken: liff.getIDToken() })),
-  });
-  const data = await res.json();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 30000);
+  let res, text;
+  try {
+    res = await fetch(API_URL, {
+      method: 'POST', signal: ctrl.signal,
+      body: JSON.stringify(Object.assign({}, body, { idToken: liff.getIDToken() })),
+    });
+    text = await res.text();
+  } catch (e) {
+    throw new Error(e.name === 'AbortError'
+      ? 'ระบบตอบช้าเกินไป กรุณาลองใหม่อีกครั้ง'
+      : 'เชื่อมต่อระบบไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
+  } finally {
+    clearTimeout(timer);
+  }
+  let data;
+  try { data = JSON.parse(text); }
+  catch (e) { throw new Error('ระบบหลังบ้านมีปัญหา (แจ้งแอดมินให้ตรวจ Apps Script > Executions)'); }
   if (!data.ok) throw new Error(data.error || 'เกิดข้อผิดพลาด');
   return data;
 }
@@ -320,7 +334,16 @@ async function main() {
       startCamera().then(startGps);
     }
 
-    const info = await api({ action: 'init' });
+    let info;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        info = await api({ action: 'init' }, 10000);
+        break;
+      } catch (e) {
+        if (attempt >= 3 || !/ช้าเกินไป|เชื่อมต่อ/.test(e.message)) throw e;
+        $('who').textContent = 'กำลังเชื่อมต่อใหม่... (ครั้งที่ ' + (attempt + 1) + ')';
+      }
+    }
     userName = info.name;
     $('who').textContent = 'สวัสดี ' + info.name;
 

@@ -46,6 +46,7 @@
   </div>
   <button id="retryCam" hidden style="background:#475467;margin-top:10px;width:100%;font-size:17px;padding:14px 0">📷 เปิดกล้องอีกครั้ง</button>
   <div id="msg"></div>
+  <div id="chatNote" hidden style="margin:0 0 12px;font-size:13px;color:#667085;text-align:center"></div>
   <div id="today"></div>
 </main>
 
@@ -165,17 +166,28 @@ async function send(type) {
 }
 
 // ส่งข้อความยืนยันเข้าห้องแชทที่เปิดหน้านี้มา (ต้องเปิด scope chat_message.write ใน LIFF)
+function chatNote(t) { const n = $('chatNote'); n.textContent = t; n.hidden = !t; }
+
 async function postToChat(r) {
   try {
-    if (!liff.isApiAvailable || !liff.isApiAvailable('sendMessages')) return;
+    if (!liff.isApiAvailable('sendMessages')) {
+      chatNote('ℹ️ ไม่ได้ส่งข้อความเข้าแชท: กรุณาเปิดหน้านี้จากปุ่มเมนูในแชท LINE OA');
+      return;
+    }
+    const perm = await liff.permission.query('chat_message.write');
+    if (perm.state !== 'granted') {
+      await liff.permission.requestAll(); // เปิดหน้าขออนุญาตของ LINE
+      return;
+    }
     const date = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
     const icon = r.type === 'เข้างาน' ? '🟢' : '🔴';
     await liff.sendMessages([{
       type: 'text',
       text: `${icon} ${r.type}แล้ว\n📍 ${r.site}\n🕗 ${date} เวลา ${r.time.slice(0, 5)} น.\n👤 ${userName}`,
     }]);
+    chatNote('');
   } catch (e) {
-    console.log('ส่งข้อความเข้าแชทไม่ได้', e); // ไม่กระทบการลงเวลา
+    chatNote('ℹ️ ส่งข้อความเข้าแชทไม่ได้ (' + (e.code || '') + ' ' + (e.message || e) + ')');
   }
 }
 

@@ -97,7 +97,11 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbw2Ayz1BGneqqwcghnra2Pl
 const MAX_GPS_AGE_MS = 60 * 1000;
 
 const $ = id => document.getElementById(id);
-let lastToday = null;
+let lastToday = null, gpsWatch = null;
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
 let userName = '', approved = false, camOk = false, pos = null, busy = false, blocked = false;
 
 function showMsg(text, kind) { const m = $('msg'); m.textContent = text; m.className = kind || ''; }
@@ -177,7 +181,7 @@ function stopCamera() {
 
 function startGps() {
   if (!navigator.geolocation) { $('gps').textContent = 'มือถือไม่รองรับ GPS'; return; }
-  navigator.geolocation.watchPosition(p => {
+  gpsWatch = navigator.geolocation.watchPosition(p => {
     pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, time: p.timestamp || Date.now() };
     const g = $('gps');
     g.textContent = `📍 GPS พร้อม (คลาดเคลื่อน ±${Math.round(pos.acc)} ม.)`;
@@ -356,11 +360,12 @@ async function main() {
 
     const isRegister = new URLSearchParams(location.search).get('mode') === 'register';
     $('who').textContent = 'กำลังตรวจสอบสิทธิ์...';
-    if (isRegister) {
-      blocked = true;
-      $('clockView').hidden = true;
-    } else {
-      // ขอสิทธิ์ทีละอย่าง: กล้องก่อน แล้วค่อย GPS (ถ้าถามพร้อมกัน บางเครื่องหน้าต่างขออนุญาตจะชนกันแล้วหายไป)
+    // ซ่อนหน้าลงเวลาไว้ก่อนจนกว่าจะรู้สถานะ ทั้งสองปุ่มจะได้เห็นหน้าเดียวกันเป๊ะ
+    $('clockView').hidden = true;
+    // เคยอนุมัติแล้วบนเครื่องนี้ → เปิดกล้อง/GPS ล่วงหน้าเพื่อความเร็ว (คนที่ยังไม่อนุมัติจะไม่ถูกขอสิทธิ์กล้อง)
+    let camStarted = false;
+    if (!isRegister && store.get('tc_approved') === '1') {
+      camStarted = true;
       startCamera().then(startGps);
     }
 
@@ -376,38 +381,46 @@ async function main() {
     }
     userName = info.name;
     $('who').textContent = 'สวัสดี ' + info.name;
+    store.set('tc_approved', info.status === 'อนุมัติ' ? '1' : '0');
 
-    if (isRegister) {
-      if (info.status === 'อนุมัติ') {
-        $('regView').hidden = false;
-        $('regView').innerHTML = '<h2>✅ ลงทะเบียนแล้ว</h2><p>บัญชีนี้อนุมัติแล้ว ใช้ปุ่ม "ลงเวลา" ในเมนูได้เลย</p>';
-      } else if (info.status === 'ระงับ') {
-        $('regView').hidden = false;
-        $('regView').innerHTML = '<h2>⛔ บัญชีถูกระงับ</h2><p>กรุณาติดต่อหัวหน้า</p>';
-      } else {
-        if (info.status === 'รออนุมัติ') showPending(info.fullName, info.phone);
-        else showRegister(info, '');
-      }
-      return;
-    }
-
-    renderToday(info.today);
+    // สถานะที่ยังไม่อนุมัติ: แสดงหน้าเดียวกันทั้งปุ่ม "ลงทะเบียน" และปุ่ม "ลงเวลา"
     if (info.status !== 'อนุมัติ') {
       blocked = true;
       stopCamera();
-      if (info.status === 'ยังไม่ลงทะเบียน') {
-        showRegister(null, 'ยังไม่ได้ลงทะเบียน กรุณากรอกข้อมูลก่อนใช้งาน');
-      } else if (info.status === 'รออนุมัติ') {
+      if (gpsWatch !== null) navigator.geolocation.clearWatch(gpsWatch);
+      if (info.status === 'รออนุมัติ') {
         showPending(info.fullName, info.phone);
+      } else if (info.status === 'ระงับ') {
+        $('regView').hidden = false;
+        $('regView').innerHTML = '<h2>⛔ บัญชีถูกระงับ</h2><p>กรุณาติดต่อหัวหน้างานหรือผู้ดูแลระบบ</p>';
       } else {
-        showMsg('บัญชีถูกระงับ กรุณาติดต่อหัวหน้า', 'warn');
+        showRegister(null, '');
       }
       return;
     }
+
+    if (isRegister) {
+      $('regView').hidden = false;
+      $('regView').innerHTML = '<h2>✅ ลงทะเบียนแล้ว</h2><p>บัญชีนี้อนุมัติแล้ว ใช้ปุ่ม "ลงเวลา" ในเมนูได้เลย</p>';
+      return;
+    }
+
+    $('clockView').hidden = false;
+    renderToday(info.today);
+    if (!camStarted) startCamera().then(startGps);
     approved = true;
     updateButtons();
   } catch (e) {
-    showMsg('❌ ' + e.message, 'err');
+    $('who').textContent = 'เชื่อมต่อไม่สำเร็จ';
+    if ($('clockView').hidden) {
+      $('regView').hidden = false;
+      $('regView').innerHTML = '';
+      const h = document.createElement('h2'); h.textContent = '❌ เกิดข้อผิดพลาด';
+      const p = document.createElement('p'); p.textContent = e.message + ' — ปิดหน้านี้แล้วลองใหม่';
+      $('regView').append(h, p);
+    } else {
+      showMsg('❌ ' + e.message, 'err');
+    }
   }
 }
 

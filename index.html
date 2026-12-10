@@ -29,15 +29,32 @@
   #today { background: #fff; border-radius: 14px; padding: 12px 14px; font-size: 15px; }
   #today h3 { margin: 0 0 6px; font-size: 15px; }
   #today div { padding: 4px 0; border-top: 1px solid #eaecf0; }
+  #regView { background: #fff; border-radius: 14px; padding: 16px; }
+  #regView h2 { margin: 0 0 4px; font-size: 20px; }
+  #regView p { margin: 0 0 14px; color: #667085; font-size: 14px; }
+  #regView label { display: block; font-size: 15px; margin: 12px 0 4px; font-weight: 600; }
+  #regView input { width: 100%; padding: 12px; font-size: 17px; border: 1px solid #d0d5dd; border-radius: 10px; font-family: inherit; }
+  #btnReg { width: 100%; margin-top: 18px; background: #06c755; }
 </style>
 </head>
 <body>
 <header>
   <div id="who">กำลังโหลด...</div>
   <div id="clock"></div>
-  <div style="font-size:11px;opacity:.7">v7</div>
+  <div style="font-size:11px;opacity:.7">v8</div>
 </header>
 <main>
+  <div id="regView" hidden>
+    <h2>📝 ลงทะเบียนพนักงาน</h2>
+    <p>กรอกข้อมูลแล้วกดส่ง หัวหน้าจะอนุมัติให้ภายหลัง</p>
+    <label for="fName">ชื่อ-นามสกุล *</label>
+    <input id="fName" autocomplete="name" placeholder="เช่น สมชาย ใจดี">
+    <label for="fPhone">เบอร์โทร *</label>
+    <input id="fPhone" type="tel" inputmode="tel" placeholder="08x-xxx-xxxx">
+    <button id="btnReg">ส่งคำขอลงทะเบียน</button>
+    <div id="regMsg" style="margin-top:12px;text-align:center"></div>
+  </div>
+  <div id="clockView">
   <div id="camWrap"><video id="video" autoplay playsinline muted></video></div>
   <canvas id="canvas" hidden></canvas>
   <div id="status" hidden style="margin:12px 0 0;padding:10px 12px;border-radius:12px;background:#ecfdf3;color:#067647;font-size:14px"></div>
@@ -50,6 +67,7 @@
   <div id="msg"></div>
   <div id="chatNote" hidden style="margin:0 0 12px;font-size:13px;color:#667085;text-align:center"></div>
   <div id="today"></div>
+  </div>
 </main>
 
 <script>
@@ -207,6 +225,41 @@ async function postToChat(r) {
   }
 }
 
+function showRegister(info, note) {
+  $('clockView').hidden = true;
+  $('regView').hidden = false;
+  if (info) {
+    $('fName').value = info.fullName || '';
+    $('fPhone').value = info.phone || '';
+  }
+  if (note) { $('regMsg').textContent = note; $('regMsg').style.color = '#b54708'; }
+}
+
+async function submitRegister() {
+  const btn = $('btnReg'), m = $('regMsg');
+  btn.disabled = true; m.style.color = '#667085'; m.textContent = '⏳ กำลังส่ง...';
+  try {
+    const fullName = $('fName').value.trim(), phone = $('fPhone').value.trim();
+    const r = await api({ action: 'register', fullName, phone });
+    if (r.status === 'อนุมัติ') {
+      m.style.color = '#067647'; m.textContent = '✅ บัญชีนี้อนุมัติแล้ว ใช้ปุ่ม "ลงเวลา" ในเมนูได้เลย';
+      return;
+    }
+    m.style.color = '#067647';
+    m.textContent = '✅ ส่งคำขอแล้ว กรุณารอหัวหน้าอนุมัติ แล้วกดปุ่ม "ลงเวลา" ในเมนู';
+    try {
+      const ctx = liff.getContext();
+      if (ctx && ['utou', 'group', 'room', 'square_chat'].includes(ctx.type)) {
+        await liff.sendMessages([{ type: 'text',
+          text: `📝 ขอลงทะเบียนพนักงาน\n👤 ${fullName}\n📞 ${phone}\n⏳ รออนุมัติ` }]);
+      }
+    } catch (e) { console.log(e); }
+  } catch (e) {
+    m.style.color = '#b42318'; m.textContent = '❌ ' + e.message;
+    btn.disabled = false;
+  }
+}
+
 async function main() {
   const tick = () => $('clock').textContent = new Date().toLocaleString('th-TH',
     { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -214,28 +267,51 @@ async function main() {
   $('btnIn').onclick = () => send('in');
   $('btnOut').onclick = () => send('out');
   $('retryCam').onclick = () => { if (!blocked) startCamera(); };
+  $('btnReg').onclick = submitRegister;
 
   try {
     await liff.init({ liffId: LIFF_ID });
     if (!liff.isInClient()) { $('who').textContent = 'กรุณาเปิดผ่านแอป LINE เท่านั้น'; return; }
     if (!liff.isLoggedIn()) { liff.login(); return; }
 
-    // เปิดกล้องและ GPS ทันที พร้อมกับตรวจสิทธิ์ที่หลังบ้าน (ไม่ต้องรอกัน)
+    const isRegister = new URLSearchParams(location.search).get('mode') === 'register';
     $('who').textContent = 'กำลังตรวจสอบสิทธิ์...';
-    // ขอสิทธิ์ทีละอย่าง: กล้องก่อน แล้วค่อย GPS (ถ้าถามพร้อมกัน บางเครื่องหน้าต่างขออนุญาตจะชนกันแล้วหายไป)
-    startCamera().then(startGps);
+    if (isRegister) {
+      blocked = true;
+      $('clockView').hidden = true;
+    } else {
+      // ขอสิทธิ์ทีละอย่าง: กล้องก่อน แล้วค่อย GPS (ถ้าถามพร้อมกัน บางเครื่องหน้าต่างขออนุญาตจะชนกันแล้วหายไป)
+      startCamera().then(startGps);
+    }
 
     const info = await api({ action: 'init' });
     userName = info.name;
     $('who').textContent = 'สวัสดี ' + info.name;
-    renderToday(info.today);
 
+    if (isRegister) {
+      if (info.status === 'อนุมัติ') {
+        $('regView').hidden = false;
+        $('regView').innerHTML = '<h2>✅ ลงทะเบียนแล้ว</h2><p>บัญชีนี้อนุมัติแล้ว ใช้ปุ่ม "ลงเวลา" ในเมนูได้เลย</p>';
+      } else if (info.status === 'ระงับ') {
+        $('regView').hidden = false;
+        $('regView').innerHTML = '<h2>⛔ บัญชีถูกระงับ</h2><p>กรุณาติดต่อหัวหน้า</p>';
+      } else {
+        showRegister(info, info.status === 'รออนุมัติ' ? 'ส่งคำขอไปแล้ว กำลังรออนุมัติ (แก้ข้อมูลแล้วส่งใหม่ได้)' : '');
+      }
+      return;
+    }
+
+    renderToday(info.today);
     if (info.status !== 'อนุมัติ') {
       blocked = true;
       stopCamera();
-      showMsg(info.status === 'รออนุมัติ'
-        ? 'ลงทะเบียนเรียบร้อย กรุณารอหัวหน้าอนุมัติ'
-        : 'บัญชีถูกระงับ กรุณาติดต่อหัวหน้า', 'warn');
+      if (info.status === 'ยังไม่ลงทะเบียน') {
+        showRegister(null, 'ยังไม่ได้ลงทะเบียน กรุณากรอกข้อมูลก่อนใช้งาน');
+      } else {
+        showMsg(info.status === 'รออนุมัติ'
+          ? 'ส่งคำขอลงทะเบียนแล้ว กรุณารอหัวหน้าอนุมัติ'
+          : 'บัญชีถูกระงับ กรุณาติดต่อหัวหน้า', 'warn');
+      }
       return;
     }
     approved = true;

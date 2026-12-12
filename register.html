@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>ลงทะเบียนพนักงาน</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; background: #f2f4f7; color: #1d2939; }
+  header { background: #0b7a40; color: #fff; padding: 14px 16px; }
+  #who { font-size: 18px; font-weight: 600; }
+  main { padding: 14px; max-width: 520px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 14px; padding: 18px 16px; }
+  h2 { margin: 0 0 4px; font-size: 21px; }
+  .sub { margin: 0 0 6px; color: #667085; font-size: 14px; }
+  label { display: block; font-size: 15px; margin: 14px 0 4px; font-weight: 600; }
+  input { width: 100%; padding: 12px; font-size: 17px; border: 1px solid #d0d5dd; border-radius: 10px; font-family: inherit; }
+  button { width: 100%; padding: 16px 0; font-size: 19px; font-weight: 700; border: 0; border-radius: 14px; color: #fff; background: #0b7a40; font-family: inherit; margin-top: 18px; }
+  button.ghost { background: #fff; color: #475467; border: 1px solid #d0d5dd; font-size: 16px; padding: 12px 0; }
+  button:disabled { background: #d0d5dd !important; }
+  .center { text-align: center; }
+  .big { font-size: 56px; line-height: 1; }
+  .info { background: #f9fafb; border-radius: 10px; padding: 12px; font-size: 15px; text-align: left; line-height: 1.7; margin: 14px 0; }
+  .note { background: #fffaeb; border: 1px solid #fedf89; border-radius: 10px; padding: 12px; font-size: 15px; color: #93370d; text-align: left; line-height: 1.6; }
+  #msg { margin-top: 12px; text-align: center; min-height: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <div id="who">กำลังโหลด...</div>
+  <div style="font-size:11px;opacity:.7">ลงทะเบียน g1</div>
+</header>
+<main>
+  <!-- ฟอร์มลงทะเบียน -->
+  <div id="formView" class="card" hidden>
+    <h2>📝 ลงทะเบียนพนักงาน</h2>
+    <p class="sub">กรอกข้อมูลแล้วกดส่ง หัวหน้าจะอนุมัติให้ภายหลัง</p>
+    <label for="fName">ชื่อ-นามสกุล *</label>
+    <input id="fName" autocomplete="name" placeholder="เช่น สมชาย ใจดี">
+    <label for="fPhone">เบอร์โทร *</label>
+    <input id="fPhone" type="tel" inputmode="tel" placeholder="08x-xxx-xxxx">
+    <button id="btnReg">ส่งคำขอลงทะเบียน</button>
+    <div id="msg"></div>
+  </div>
+
+  <!-- สถานะ (รออนุมัติ / อนุมัติแล้ว / ระงับ / ผิดพลาด) -->
+  <div id="statusView" class="card center" hidden>
+    <div id="sIcon" class="big"></div>
+    <h2 id="sTitle" style="margin:12px 0 6px"></h2>
+    <div id="sInfo" class="info" hidden></div>
+    <div id="sNote" class="note" hidden></div>
+    <button id="btnEdit" class="ghost" hidden>✏️ แก้ไขข้อมูล</button>
+  </div>
+</main>
+
+<script>
+// ====== ตั้งค่า (แก้ตรงนี้) ======
+const LIFF_ID = 'ใส่_LIFF_ID_ของหน้าลงทะเบียน';
+const API_URL = 'https://script.google.com/macros/s/AKfycbw2Ayz1BGneqqwcghnra2PlE0VWPefLhrxTid8QDWmXrvohCrf3usCQyjCtrTrKFa2N/exec';
+
+const $ = id => document.getElementById(id);
+
+async function api(body, timeoutMs) {
+  // ไม่ใส่ header Content-Type เพื่อหลีกเลี่ยง CORS preflight ของ Apps Script
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 30000);
+  let text;
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST', signal: ctrl.signal,
+      body: JSON.stringify(Object.assign({}, body, { idToken: liff.getIDToken() })),
+    });
+    text = await res.text();
+  } catch (e) {
+    throw new Error(e.name === 'AbortError'
+      ? 'ระบบตอบช้าเกินไป กรุณาลองใหม่อีกครั้ง'
+      : 'เชื่อมต่อระบบไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
+  } finally {
+    clearTimeout(timer);
+  }
+  let data;
+  try { data = JSON.parse(text); }
+  catch (e) { throw new Error('ระบบหลังบ้านมีปัญหา (แจ้งแอดมินให้ตรวจ Apps Script > Executions)'); }
+  if (!data.ok) throw new Error(data.error || 'เกิดข้อผิดพลาด');
+  return data;
+}
+
+function showForm(info, note) {
+  $('statusView').hidden = true;
+  $('formView').hidden = false;
+  if (info) { $('fName').value = info.fullName || ''; $('fPhone').value = info.phone || ''; }
+  $('btnReg').disabled = false;
+  $('btnReg').textContent = info && info.fullName ? 'บันทึกการแก้ไข' : 'ส่งคำขอลงทะเบียน';
+  const m = $('msg'); m.textContent = note || ''; m.style.color = '#b54708';
+}
+
+function showStatus(icon, title, color, rows, note, editInfo) {
+  $('formView').hidden = true;
+  $('statusView').hidden = false;
+  $('sIcon').textContent = icon;
+  $('sTitle').textContent = title; $('sTitle').style.color = color || '';
+  const box = $('sInfo');
+  box.textContent = '';
+  (rows || []).forEach(([k, v]) => {
+    const d = document.createElement('div'); d.textContent = `${k}: ${v || '-'}`; box.appendChild(d);
+  });
+  box.hidden = !(rows && rows.length);
+  $('sNote').innerHTML = note || ''; $('sNote').hidden = !note;
+  $('btnEdit').hidden = !editInfo;
+  if (editInfo) $('btnEdit').onclick = () => showForm(editInfo, 'แก้ไขข้อมูลแล้วกดบันทึก');
+}
+
+function showPending(fullName, phone) {
+  showStatus('⏳', 'รออนุมัติ', '#b54708', [['👤 ชื่อ', fullName], ['📞 เบอร์โทร', phone]],
+    '📢 กรุณา<b>แจ้งหัวหน้างานหรือผู้ดูแลระบบ</b>ให้อนุมัติบัญชีของคุณ<br>' +
+    'เมื่ออนุมัติแล้ว ใช้ปุ่ม <b>"ลงเวลา"</b> และ <b>"ส่งรายงาน"</b> ในเมนูได้เลย',
+    { fullName, phone });
+}
+
+async function submitRegister() {
+  const btn = $('btnReg'), m = $('msg');
+  const fullName = $('fName').value.trim(), phone = $('fPhone').value.trim();
+  btn.disabled = true; m.style.color = '#667085'; m.textContent = '⏳ กำลังส่ง...';
+  try {
+    const r = await api({ action: 'register', fullName, phone });
+    if (r.status === 'อนุมัติ') {
+      showStatus('✅', 'บัญชีนี้อนุมัติแล้ว', '#067647', null, 'ใช้ปุ่ม <b>"ลงเวลา"</b> และ <b>"ส่งรายงาน"</b> ในเมนูได้เลย');
+      return;
+    }
+    showPending(fullName, phone);
+    // ส่งข้อความเข้าแชท OA → OA ตอบกลับว่าได้รับคำขอแล้ว
+    try {
+      const ctx = liff.getContext();
+      if (ctx && ['utou', 'group', 'room', 'square_chat'].includes(ctx.type)) {
+        await liff.sendMessages([{ type: 'text', text: `📝 ขอลงทะเบียนพนักงาน\n👤 ${fullName}\n📞 ${phone}\n⏳ รออนุมัติ` }]);
+      }
+    } catch (e) { console.log(e); }
+  } catch (e) {
+    m.style.color = '#b42318'; m.textContent = '❌ ' + e.message;
+    btn.disabled = false;
+  }
+}
+
+async function main() {
+  $('btnReg').onclick = submitRegister;
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isInClient()) { $('who').textContent = 'กรุณาเปิดผ่านแอป LINE เท่านั้น'; return; }
+    if (!liff.isLoggedIn()) { liff.login(); return; }
+    $('who').textContent = 'กำลังตรวจสอบข้อมูล...';
+    let info;
+    for (let attempt = 1; ; attempt++) {
+      try { info = await api({ action: 'init' }, 10000); break; }
+      catch (e) {
+        if (attempt >= 3 || !/ช้าเกินไป|เชื่อมต่อ/.test(e.message)) throw e;
+        $('who').textContent = 'กำลังเชื่อมต่อใหม่... (ครั้งที่ ' + (attempt + 1) + ')';
+      }
+    }
+    $('who').textContent = 'สวัสดี ' + info.name;
+    if (info.status === 'อนุมัติ') {
+      showStatus('✅', 'ลงทะเบียนแล้ว', '#067647', [['👤 ชื่อ', info.fullName], ['📞 เบอร์โทร', info.phone]],
+        'บัญชีนี้อนุมัติแล้ว ใช้ปุ่ม <b>"ลงเวลา"</b> และ <b>"ส่งรายงาน"</b> ในเมนูได้เลย<br>ถ้าต้องการแก้ข้อมูล กรุณาแจ้งหัวหน้างาน');
+    } else if (info.status === 'รออนุมัติ') {
+      showPending(info.fullName, info.phone);
+    } else if (info.status === 'ระงับ') {
+      showStatus('⛔', 'บัญชีถูกระงับ', '#b42318', null, 'กรุณาติดต่อหัวหน้างานหรือผู้ดูแลระบบ');
+    } else {
+      showForm(null, '');
+    }
+  } catch (e) {
+    $('who').textContent = 'เชื่อมต่อไม่สำเร็จ';
+    showStatus('❌', 'เกิดข้อผิดพลาด', '#b42318', null, '');
+    $('sNote').textContent = e.message + ' — ปิดหน้านี้แล้วลองใหม่'; $('sNote').hidden = false;
+  }
+}
+
+main();
+</script>
+</body>
+</html>

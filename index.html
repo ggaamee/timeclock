@@ -42,7 +42,7 @@
 <header>
   <div id="who">กำลังโหลด...</div>
   <div id="clock"></div>
-  <div id="ver" style="font-size:11px;opacity:.7">ลงเวลา · v1.1.1</div>
+  <div id="ver" style="font-size:11px;opacity:.7">ลงเวลา · v1.2.1</div>
 </header>
 <main>
   <div id="regView" hidden>
@@ -282,20 +282,9 @@ async function postToChat(r) {
     chatNote('ℹ️ ไม่ได้ส่งข้อความเข้าแชท: กรุณาเปิดหน้านี้จากปุ่มเมนูในแชท LINE OA');
     return;
   }
-  const date = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
-  const icon = r.type === 'เข้างาน' ? '🟢' : '🔴';
-  const text = `${icon} ${r.type}`; // ส่งแค่หัวข้อ → OA ตอบรายละเอียดกลับ (ฟรี)
+  // ส่งแค่ "ลงเวลา" → OA ตอบรายละเอียด (เข้า/ออก ไซต์ วันที่ เวลา ชื่อ) กลับมา (ฟรี)
   try {
-    const msgs = [];
-    if (r.imageUrl) msgs.push({ type: 'image', originalContentUrl: r.imageUrl, previewImageUrl: r.previewUrl });
-    msgs.push({ type: 'text', text });
-    try {
-      await liff.sendMessages(msgs);
-    } catch (imgErr) {
-      if (msgs.length > 1 && !/permission|scope/i.test(imgErr.message || '') && imgErr.code !== '403' && imgErr.code !== 403) {
-        await liff.sendMessages([{ type: 'text', text }]); // ส่งรูปไม่ได้ ส่งข้อความอย่างเดียว
-      } else throw imgErr;
-    }
+    await liff.sendMessages([{ type: 'text', text: 'ลงเวลา' }]);
     chatNote('');
   } catch (e) {
     if (e.code === '403' || e.code === 403 || /permission|scope/i.test(e.message || '')) {

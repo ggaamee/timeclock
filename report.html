@@ -40,7 +40,7 @@
 <body>
 <header>
   <div id="who">กำลังโหลด...</div>
-  <div style="font-size:11px;opacity:.7">ส่งรายงาน r4</div>
+  <div style="font-size:11px;opacity:.7">ส่งรายงาน r6</div>
 </header>
 <main>
   <div id="noteView" hidden></div>
@@ -69,7 +69,7 @@
 <script>
 // ====== ตั้งค่า (แก้ตรงนี้) ======
 const LIFF_ID = '2013090290-KdbACsJY';
-const REGISTER_URL = 'https://liff.line.me/2013090290-cZipWxOr?mode=register'; // หน้าลงทะเบียน (LIFF ลงเวลาเดิม)
+const REGISTER_URL = 'https://liff.line.me/2013090290-Td3ObJX8'; // หน้าลงทะเบียน (register.html)
 const API_URL = 'https://script.google.com/macros/s/AKfycbw2Ayz1BGneqqwcghnra2PlE0VWPefLhrxTid8QDWmXrvohCrf3usCQyjCtrTrKFa2N/exec';
 
 const $ = id => document.getElementById(id);
@@ -270,7 +270,8 @@ function showDone(text) {
 async function postReportToChat(text) {
   const ctx = liff.getContext();
   if (!ctx || !['utou', 'group', 'room', 'square_chat'].includes(ctx.type)) return;
-  try { await liff.sendMessages([{ type: 'text', text: text.slice(0, 4900) }]); } catch (e) { console.log(e); }
+  // ส่งแค่หัวข้อ → OA ตอบรายละเอียดกลับ (ฟรี) ส่วนสรุปเต็มแสดงบนหน้าจอแล้ว
+  try { await liff.sendMessages([{ type: 'text', text: '📋 ส่งรายงาน' }]); } catch (e) { console.log(e); }
 }
 
 function showReport(info) {

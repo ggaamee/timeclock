@@ -42,7 +42,7 @@
 <header>
   <div id="who">กำลังโหลด...</div>
   <div id="clock"></div>
-  <div style="font-size:11px;opacity:.7">v12</div>
+  <div style="font-size:11px;opacity:.7">v16</div>
 </header>
 <main>
   <div id="regView" hidden>
@@ -71,6 +71,8 @@
   <canvas id="canvas" hidden></canvas>
   <div id="status" hidden style="margin:12px 0 0;padding:10px 12px;border-radius:12px;background:#ecfdf3;color:#067647;font-size:14px"></div>
   <div id="gps" class="pill">กำลังหาตำแหน่ง GPS...</div>
+  <button id="retryGps" hidden style="background:#475467;margin:0 0 12px;width:100%;font-size:17px;padding:14px 0">📍 เปิด GPS อีกครั้ง</button>
+  <div id="gpsHelp" hidden style="margin:0 0 12px;padding:12px;border-radius:12px;background:#fffaeb;border:1px solid #fedf89;color:#93370d;font-size:14px;line-height:1.6"></div>
   <div class="btns">
     <button id="btnIn" disabled>เข้างาน</button>
     <button id="btnOut" disabled>ออกงาน</button>
@@ -95,6 +97,7 @@
 const LIFF_ID = '2013090290-cZipWxOr';
 const API_URL = 'https://script.google.com/macros/s/AKfycbw2Ayz1BGneqqwcghnra2PlE0VWPefLhrxTid8QDWmXrvohCrf3usCQyjCtrTrKFa2N/exec';
 const MAX_GPS_AGE_MS = 60 * 1000;
+const REGISTER_URL = 'https://liff.line.me/2013090290-Td3ObJX8'; // หน้าลงทะเบียน (register.html)
 
 const $ = id => document.getElementById(id);
 let lastToday = null, gpsWatch = null;
@@ -179,9 +182,14 @@ function stopCamera() {
   camOk = false;
 }
 
+let gpsTries = 0;
 function startGps() {
   if (!navigator.geolocation) { $('gps').textContent = 'มือถือไม่รองรับ GPS'; return; }
+  if (gpsWatch !== null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
+  gpsTries++;
+  $('gps').textContent = 'กำลังหาตำแหน่ง GPS...'; $('gps').className = 'pill';
   gpsWatch = navigator.geolocation.watchPosition(p => {
+    $('retryGps').hidden = true; $('gpsHelp').hidden = true;
     pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, time: p.timestamp || Date.now() };
     const g = $('gps');
     g.textContent = `📍 GPS พร้อม (คลาดเคลื่อน ±${Math.round(pos.acc)} ม.)`;
@@ -193,6 +201,15 @@ function startGps() {
       ? 'ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง กรุณาเปิด Location ให้ LINE'
       : 'หาตำแหน่งไม่ได้ ลองออกไปที่โล่ง';
     g.className = 'pill bad';
+    $('retryGps').hidden = false;
+    // กดอนุญาตซ้ำแล้วยังถูกปฏิเสธ = มือถือบล็อกไว้ ต้องเปิดในการตั้งค่าเครื่อง
+    if (err.code === 1 && gpsTries > 1) {
+      $('gpsHelp').innerHTML = '<b>มือถือบล็อกตำแหน่งไว้</b> ให้เปิดในการตั้งค่าเครื่องก่อน แล้วกดปุ่มด้านบนอีกครั้ง<br>' +
+        '📱 <b>iPhone:</b> ตั้งค่า > LINE > ตำแหน่งที่ตั้ง > ขณะใช้แอป และเปิด "ตำแหน่งที่แม่นยำ"<br>' +
+        '🤖 <b>Android:</b> ตั้งค่า > แอป > LINE > สิทธิ์ > ตำแหน่ง > อนุญาตขณะใช้แอป และเปิด "ใช้ตำแหน่งที่แน่นอน"<br>' +
+        'และตรวจว่าเปิด GPS / Location ของเครื่องอยู่';
+      $('gpsHelp').hidden = false;
+    }
   }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 });
   // ใช้ตำแหน่งล่าสุดที่เครื่องจำไว้ (ไม่เกิน 30 วิ) ให้ขึ้นเร็ว แล้วค่อยอัปเดตให้แม่นขึ้นเรื่อยๆ
 }
@@ -267,7 +284,7 @@ async function postToChat(r) {
   }
   const date = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
   const icon = r.type === 'เข้างาน' ? '🟢' : '🔴';
-  const text = `${icon} ${r.type}แล้ว\n📍 ${r.site}\n🕗 ${date} เวลา ${r.time.slice(0, 5)} น.\n👤 ${userName}`;
+  const text = `${icon} ${r.type}`; // ส่งแค่หัวข้อ → OA ตอบรายละเอียดกลับ (ฟรี)
   try {
     const msgs = [];
     if (r.imageUrl) msgs.push({ type: 'image', originalContentUrl: r.imageUrl, previewImageUrl: r.previewUrl });
@@ -301,12 +318,19 @@ function showPending(fullName, phone) {
     d.textContent = `${k}: ${v || '-'}`;
     box.appendChild(d);
   });
-  $('btnEdit').onclick = () => {
-    $('pendingView').hidden = true;
-    showRegister({ fullName, phone }, 'แก้ไขข้อมูลแล้วกดส่งอีกครั้ง');
-    $('btnReg').disabled = false;
-    $('btnReg').textContent = 'บันทึกการแก้ไข';
-  };
+  $('btnEdit').onclick = () => { location.href = REGISTER_URL; }; // แก้ข้อมูลที่หน้าลงทะเบียน
+}
+
+// ยังไม่ลงทะเบียน: พาไปหน้าลงทะเบียน (register.html)
+function showGoRegister() {
+  $('clockView').hidden = true;
+  const v = $('regView');
+  v.hidden = false;
+  v.innerHTML = '<div style="text-align:center"><div style="font-size:52px">📝</div>' +
+    '<h2 style="margin:10px 0 6px">กรุณาลงทะเบียนก่อน</h2>' +
+    '<p>ต้องลงทะเบียนและได้รับอนุมัติจากหัวหน้าก่อน จึงจะลงเวลาและส่งรายงานได้</p>' +
+    '<button id="goReg" style="width:100%;background:#06c755">📝 ไปลงทะเบียน</button></div>';
+  $('goReg').onclick = () => { location.href = REGISTER_URL; };
 }
 
 function showRegister(info, note) {
@@ -351,6 +375,7 @@ async function main() {
   $('btnIn').onclick = () => send('in');
   $('btnOut').onclick = () => send('out');
   $('retryCam').onclick = () => { if (!blocked) startCamera(); };
+  $('retryGps').onclick = () => { if (!blocked) startGps(); };
   $('btnReg').onclick = submitRegister;
 
   try {
@@ -393,8 +418,10 @@ async function main() {
       } else if (info.status === 'ระงับ') {
         $('regView').hidden = false;
         $('regView').innerHTML = '<h2>⛔ บัญชีถูกระงับ</h2><p>กรุณาติดต่อหัวหน้างานหรือผู้ดูแลระบบ</p>';
+      } else if (isRegister) {
+        location.replace(REGISTER_URL); // ลิงก์เก่า ?mode=register → ไปหน้าลงทะเบียนใหม่
       } else {
-        showRegister(null, '');
+        showGoRegister();
       }
       return;
     }

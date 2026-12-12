@@ -29,7 +29,7 @@
 <body>
 <header>
   <div id="who">กำลังโหลด...</div>
-  <div style="font-size:11px;opacity:.7">ลงทะเบียน g1</div>
+  <div style="font-size:11px;opacity:.7">ลงทะเบียน g3</div>
 </header>
 <main>
   <!-- ฟอร์มลงทะเบียน -->
@@ -56,7 +56,7 @@
 
 <script>
 // ====== ตั้งค่า (แก้ตรงนี้) ======
-const LIFF_ID = 'ใส่_LIFF_ID_ของหน้าลงทะเบียน';
+const LIFF_ID = '2013090290-Td3ObJX8';
 const API_URL = 'https://script.google.com/macros/s/AKfycbw2Ayz1BGneqqwcghnra2PlE0VWPefLhrxTid8QDWmXrvohCrf3usCQyjCtrTrKFa2N/exec';
 
 const $ = id => document.getElementById(id);
@@ -129,11 +129,11 @@ async function submitRegister() {
       return;
     }
     showPending(fullName, phone);
-    // ส่งข้อความเข้าแชท OA → OA ตอบกลับว่าได้รับคำขอแล้ว
+    // ส่งแค่หัวข้อ → OA ตอบรายละเอียดกลับ (ฟรี)
     try {
       const ctx = liff.getContext();
       if (ctx && ['utou', 'group', 'room', 'square_chat'].includes(ctx.type)) {
-        await liff.sendMessages([{ type: 'text', text: `📝 ขอลงทะเบียนพนักงาน\n👤 ${fullName}\n📞 ${phone}\n⏳ รออนุมัติ` }]);
+        await liff.sendMessages([{ type: 'text', text: '📝 ลงทะเบียน' }]);
       }
     } catch (e) { console.log(e); }
   } catch (e) {

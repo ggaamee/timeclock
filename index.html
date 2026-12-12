@@ -42,7 +42,7 @@
 <header>
   <div id="who">กำลังโหลด...</div>
   <div id="clock"></div>
-  <div id="ver" style="font-size:11px;opacity:.7">ลงเวลา · v1.2.1</div>
+  <div id="ver" style="font-size:11px;opacity:.7">ลงเวลา · v1.3.1</div>
 </header>
 <main>
   <div id="regView" hidden>
@@ -282,9 +282,18 @@ async function postToChat(r) {
     chatNote('ℹ️ ไม่ได้ส่งข้อความเข้าแชท: กรุณาเปิดหน้านี้จากปุ่มเมนูในแชท LINE OA');
     return;
   }
-  // ส่งแค่ "ลงเวลา" → OA ตอบรายละเอียด (เข้า/ออก ไซต์ วันที่ เวลา ชื่อ) กลับมา (ฟรี)
+  // ส่งรูปที่ถ่าย + "ลงเวลา" → OA ตอบรายละเอียด (เข้า/ออก ไซต์ วันที่ เวลา ชื่อ) กลับมา (ฟรี)
   try {
-    await liff.sendMessages([{ type: 'text', text: 'ลงเวลา' }]);
+    const msgs = [];
+    if (r.imageUrl) msgs.push({ type: 'image', originalContentUrl: r.imageUrl, previewImageUrl: r.previewUrl });
+    msgs.push({ type: 'text', text: 'ลงเวลา' });
+    try {
+      await liff.sendMessages(msgs);
+    } catch (imgErr) {
+      if (msgs.length > 1 && !/permission|scope/i.test(imgErr.message || '') && imgErr.code !== '403' && imgErr.code !== 403) {
+        await liff.sendMessages([{ type: 'text', text: 'ลงเวลา' }]); // ส่งรูปไม่ได้ ส่งข้อความอย่างเดียว
+      } else throw imgErr;
+    }
     chatNote('');
   } catch (e) {
     if (e.code === '403' || e.code === 403 || /permission|scope/i.test(e.message || '')) {
@@ -376,8 +385,13 @@ async function main() {
     $('who').textContent = 'กำลังตรวจสอบสิทธิ์...';
     // ซ่อนหน้าลงเวลาไว้ก่อนจนกว่าจะรู้สถานะ ทั้งสองปุ่มจะได้เห็นหน้าเดียวกันเป๊ะ
     $('clockView').hidden = true;
-    // ตรวจสิทธิ์กับระบบให้เสร็จก่อน แล้วค่อยขออนุญาตกล้อง/GPS (เฉพาะคนที่อนุมัติแล้ว)
-    const camStarted = false;
+    // เคยอนุมัติแล้วบนเครื่องนี้ (อนุญาตกล้อง/GPS ไปแล้ว) → เปิดกล้อง/GPS ไปพร้อมกับตรวจสิทธิ์ (เร็วขึ้น)
+    // คนใหม่/ยังไม่อนุมัติ → รอตรวจสิทธิ์ก่อน จะไม่ถูกขออนุญาตกล้อง/GPS
+    let camStarted = false;
+    if (!isRegister && store.get('tc_approved') === '1') {
+      camStarted = true;
+      startCamera().then(startGps);
+    }
 
     let info;
     for (let attempt = 1; ; attempt++) {

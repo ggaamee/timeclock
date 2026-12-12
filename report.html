@@ -40,7 +40,7 @@
 <body>
 <header>
   <div id="who">กำลังโหลด...</div>
-  <div style="font-size:11px;opacity:.7">ส่งรายงาน r3</div>
+  <div style="font-size:11px;opacity:.7">ส่งรายงาน r4</div>
 </header>
 <main>
   <div id="noteView" hidden></div>
@@ -101,7 +101,8 @@ async function api(body, timeoutMs) {
 }
 
 // ====== ส่งรายงานไซต์งาน (เปิดด้วย ?mode=report) ======
-const CHUNK = 256 * 1024 * 12;   // 3 MB ต่อช่วง (ต้องเป็นทวีคูณของ 256 KB ตามกติกา Drive)
+const CHUNK = 256 * 1024 * 32;   // 8 MB ต่อช่วง (ต้องเป็นทวีคูณของ 256 KB ตามกติกา Drive)
+const PARALLEL = 3;              // ส่งพร้อมกันกี่ไฟล์
 const MAX_FILES = 20;
 let rFiles = [], rType = '';
 
@@ -133,16 +134,16 @@ function renderFiles() {
   });
 }
 
-// ย่อรูปก่อนส่ง (ด้านยาวไม่เกิน 1600 px) ประหยัดพื้นที่และเน็ต ถ้าย่อไม่ได้ใช้ไฟล์เดิม
+// ย่อรูปก่อนส่ง (ด้านยาวไม่เกิน 1280 px) ประหยัดพื้นที่และเน็ต ถ้าย่อไม่ได้ใช้ไฟล์เดิม
 async function shrinkImage(file) {
   if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type) || !window.createImageBitmap) return file;
   try {
     const bmp = await createImageBitmap(file);
-    const s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const s = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
     const c = document.createElement('canvas');
     c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.75));
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.7));
     if (!blob || blob.size >= file.size) return file;
     return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
   } catch (e) { return file; }
@@ -165,7 +166,7 @@ async function uploadFile(file, meta, onProgress) {
   for (;;) {
     try {
       const data = await blobToBase64(file.slice(start, Math.min(start + CHUNK, file.size)));
-      const r = await api({ action: 'uploadChunk', uploadUrl: s.uploadUrl, start, total: file.size, data }, 120000);
+      const r = await api({ action: 'uploadChunk', uploadUrl: s.uploadUrl, start, total: file.size, data }, 180000);
       if (r.done) return r.fileId;
       start = r.next; fails = 0;
       onProgress(start);
@@ -204,13 +205,27 @@ async function submitReport() {
     const total = rFiles.reduce((a, f) => a + f.size, 0);
     let done = rFiles.filter(f => f._id).reduce((a, f) => a + f.size, 0);
     setBar(done / total);
-    for (let i = 0; i < rFiles.length; i++) {
-      const f = rFiles[i];
-      if (f._id) continue;
-      rMsg(`⏳ กำลังส่งไฟล์ ${i + 1}/${rFiles.length} — อย่าปิดหน้านี้`, 'warn');
-      f._id = await uploadFile(f, meta, sent => setBar((done + sent) / total));
-      done += f.size; setBar(done / total); renderFiles();
-    }
+    // ส่งพร้อมกันทีละ PARALLEL ไฟล์ (เร็วกว่าส่งทีละไฟล์มาก)
+    const pending = rFiles.filter(f => !f._id);
+    const prog = new Map();
+    const update = () => setBar((done + [...prog.values()].reduce((a, b) => a + b, 0)) / total);
+    let next = 0, finished = 0;
+    rMsg(`⏳ กำลังส่ง 0/${pending.length} ไฟล์ — อย่าปิดหน้านี้`, 'warn');
+    const worker = async () => {
+      while (next < pending.length) {
+        const f = pending[next++];
+        prog.set(f, 0);
+        try {
+          f._id = await uploadFile(f, meta, sent => { prog.set(f, sent); update(); });
+          done += f.size; finished++;
+          rMsg(`⏳ กำลังส่ง ${finished}/${pending.length} ไฟล์ — อย่าปิดหน้านี้`, 'warn');
+        } finally { prog.delete(f); update(); renderFiles(); }
+      }
+    };
+    const results = await Promise.allSettled(
+      Array.from({ length: Math.min(PARALLEL, pending.length) }, worker));
+    const failed = results.find(r => r.status === 'rejected');
+    if (failed) throw failed.reason;
     rMsg('⏳ กำลังบันทึกรายงาน...', 'warn');
     const r = await api(Object.assign({ action: 'reportSubmit', note, fileIds: rFiles.map(f => f._id) }, meta), 60000);
     const summary = reportSummary(r, rFiles, note);

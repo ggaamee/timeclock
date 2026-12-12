@@ -33,13 +33,14 @@
   #rProg { height: 8px; background: #eaecf0; border-radius: 99px; overflow: hidden; margin-top: 12px; }
   #rBar { height: 100%; width: 0; background: #06c755; transition: width .3s; }
   #rMsg { margin-top: 10px; text-align: center; font-size: 15px; min-height: 20px; }
+  #rDone { margin-top: 14px; padding: 14px; background: #ecfdf3; border: 1px solid #abefc6; border-radius: 12px; white-space: pre-line; font-size: 15px; line-height: 1.6; color: #054f31; }
   #rMsg.ok { color: #067647; font-weight: 600; } #rMsg.err { color: #b42318; } #rMsg.warn { color: #b54708; }
 </style>
 </head>
 <body>
 <header>
   <div id="who">กำลังโหลด...</div>
-  <div style="font-size:11px;opacity:.7">ส่งรายงาน r2</div>
+  <div style="font-size:11px;opacity:.7">ส่งรายงาน r3</div>
 </header>
 <main>
   <div id="noteView" hidden></div>
@@ -61,12 +62,13 @@
     <button id="btnSend">ส่งรายงาน</button>
     <div id="rProg" hidden><div id="rBar"></div></div>
     <div id="rMsg"></div>
+    <div id="rDone" hidden></div>
   </div>
 </main>
 
 <script>
 // ====== ตั้งค่า (แก้ตรงนี้) ======
-const LIFF_ID = 'ใส่_LIFF_ID_ของหน้าส่งรายงาน';
+const LIFF_ID = '2013090290-KdbACsJY';
 const REGISTER_URL = 'https://liff.line.me/2013090290-cZipWxOr?mode=register'; // หน้าลงทะเบียน (LIFF ลงเวลาเดิม)
 const API_URL = 'https://script.google.com/macros/s/AKfycbw2Ayz1BGneqqwcghnra2PlE0VWPefLhrxTid8QDWmXrvohCrf3usCQyjCtrTrKFa2N/exec';
 
@@ -211,8 +213,11 @@ async function submitReport() {
     }
     rMsg('⏳ กำลังบันทึกรายงาน...', 'warn');
     const r = await api(Object.assign({ action: 'reportSubmit', note, fileIds: rFiles.map(f => f._id) }, meta), 60000);
-    rMsg(`✅ ส่งรายงานแล้ว ${r.count} ไฟล์ — ${r.site}`, 'ok');
-    postReportToChat(r, note);
+    const summary = reportSummary(r, rFiles, note);
+    rMsg('', '');
+    $('rProg').hidden = true;
+    showDone(summary);
+    postReportToChat(summary);
     rFiles = []; renderFiles(); $('rNote').value = '';
   } catch (e) {
     rMsg('❌ ' + e.message + ' — กด "ส่งรายงาน" อีกครั้งเพื่อส่งต่อ', 'err');
@@ -221,13 +226,36 @@ async function submitReport() {
   }
 }
 
-async function postReportToChat(r, note) {
+// สรุปสิ่งที่ส่ง: แยก "ไฟล์รายงาน" (PDF/Excel/Word/แบบ) กับ "ไฟล์แนบอื่นๆ" (รูป/วิดีโอ)
+function reportSummary(r, files, note) {
+  const isMedia = f => /^(image|video)\//.test(f.type) || /\.(jpe?g|png|heic|webp|mp4|mov)$/i.test(f.name);
+  const docs = files.filter(f => !isMedia(f)), media = files.filter(isMedia);
+  const list = (arr, max) => arr.slice(0, max).map(f => '• ' + f.name).join('\n') +
+    (arr.length > max ? `\n• ...และอีก ${arr.length - max} ไฟล์` : '');
+  const d = new Date(r.date + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
+  const lines = [`✅ ส่งรายงานสำเร็จ`, `📍 ${r.site}`, `🗂 ${r.type} · ${d}`];
+  if (docs.length) {
+    lines.push('', `📄 ไฟล์รายงาน (${docs.length}):`, list(docs, 10));
+    if (media.length) lines.push('', `📎 ไฟล์แนบอื่นๆ (${media.length}):`, list(media, 10));
+  } else {
+    lines.push('', `📎 ไฟล์ที่แนบ (${media.length}):`, list(media, 15));
+  }
+  lines.push('', `👤 ${userName} · ส่งเมื่อ ${r.time} น.`);
+  if (note) lines.push(`📝 ${note.slice(0, 300)}`);
+  return lines.join('\n');
+}
+
+function showDone(text) {
+  const box = $('rDone');
+  box.textContent = text;
+  box.hidden = false;
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function postReportToChat(text) {
   const ctx = liff.getContext();
   if (!ctx || !['utou', 'group', 'room', 'square_chat'].includes(ctx.type)) return;
-  const d = new Date(r.date + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
-  let text = `📋 ส่ง${r.type}แล้ว\n📍 ${r.site}\n📅 ${d}\n📎 ${r.count} ไฟล์\n👤 ${userName}`;
-  if (note) text += `\n📝 ${note.slice(0, 200)}`;
-  try { await liff.sendMessages([{ type: 'text', text }]); } catch (e) { console.log(e); }
+  try { await liff.sendMessages([{ type: 'text', text: text.slice(0, 4900) }]); } catch (e) { console.log(e); }
 }
 
 function showReport(info) {
@@ -258,6 +286,7 @@ function showReport(info) {
   $('rFiles').onchange = e => {
     const add = Array.from(e.target.files || []).filter(f => f.size > 0);
     e.target.value = '';
+    $('rDone').hidden = true;
     rFiles = rFiles.concat(add).slice(0, MAX_FILES);
     if (rFiles.length >= MAX_FILES) rMsg(`ส่งได้ครั้งละไม่เกิน ${MAX_FILES} ไฟล์`, 'warn');
     renderFiles();

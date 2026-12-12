@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>ส่งรายงานไซต์งาน</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; background: #f2f4f7; color: #1d2939; }
+  header { background: #06c755; color: #fff; padding: 14px 16px; }
+  #who { font-size: 18px; font-weight: 600; }
+  main { padding: 14px; max-width: 520px; margin: 0 auto; }
+  button { flex: 1; padding: 18px 0; font-size: 20px; font-weight: 700; border: 0; border-radius: 14px; color: #fff; font-family: inherit; }
+  button:disabled { background: #d0d5dd !important; }
+  #noteView { background: #fff; border-radius: 14px; padding: 24px 18px; text-align: center; font-size: 16px; line-height: 1.6; }
+  #reportView { background: #fff; border-radius: 14px; padding: 16px; }
+  #reportView h2 { margin: 0 0 10px; font-size: 20px; }
+  #reportView label.t { display: block; font-size: 15px; margin: 14px 0 6px; font-weight: 600; }
+  #reportView select, #reportView input[type=date], #reportView textarea {
+    width: 100%; padding: 12px; font-size: 17px; border: 1px solid #d0d5dd; border-radius: 10px;
+    font-family: inherit; background: #fff; color: inherit; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  button.chip { flex: none; padding: 10px 14px; font-size: 15px; font-weight: 600; background: #fff;
+    color: #344054; border: 1px solid #d0d5dd; border-radius: 999px; }
+  button.chip.on { background: #06c755; color: #fff; border-color: #06c755; }
+  #btnPick { width: 100%; background: #f2f4f7; color: #344054; border: 1px dashed #98a2b3; font-size: 17px; padding: 14px 0; }
+  #rList div { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eaecf0; font-size: 14px; }
+  #rList span.n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #rList span.s { color: #667085; }
+  #rList button { flex: none; background: none; color: #b42318; font-size: 18px; padding: 4px 8px; }
+  #btnSend { width: 100%; margin-top: 18px; background: #06c755; }
+  #rProg { height: 8px; background: #eaecf0; border-radius: 99px; overflow: hidden; margin-top: 12px; }
+  #rBar { height: 100%; width: 0; background: #06c755; transition: width .3s; }
+  #rMsg { margin-top: 10px; text-align: center; font-size: 15px; min-height: 20px; }
+  #rMsg.ok { color: #067647; font-weight: 600; } #rMsg.err { color: #b42318; } #rMsg.warn { color: #b54708; }
+</style>
+</head>
+<body>
+<header>
+  <div id="who">กำลังโหลด...</div>
+  <div style="font-size:11px;opacity:.7">ส่งรายงาน r2</div>
+</header>
+<main>
+  <div id="noteView" hidden></div>
+  <div id="reportView" hidden>
+    <h2>📋 ส่งรายงานไซต์งาน</h2>
+    <label class="t" for="rSite">ไซต์งาน *</label>
+    <select id="rSite"></select>
+    <label class="t" for="rDate">วันที่ของรายงาน *</label>
+    <input id="rDate" type="date">
+    <label class="t">ประเภท *</label>
+    <div id="rTypes" class="chips"></div>
+    <label class="t">ไฟล์ * <span style="font-weight:400;color:#667085;font-size:13px">(รูป วิดีโอ PDF Excel Word แบบ)</span></label>
+    <button id="btnPick" type="button">➕ เลือกไฟล์ / ถ่ายรูป</button>
+    <input id="rFiles" type="file" multiple style="display:none"
+      accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.dwg,.zip">
+    <div id="rList"></div>
+    <label class="t" for="rNote">หมายเหตุ</label>
+    <textarea id="rNote" rows="3" placeholder="เช่น เทสน้ำกระจกชั้น 2 ผ่าน"></textarea>
+    <button id="btnSend">ส่งรายงาน</button>
+    <div id="rProg" hidden><div id="rBar"></div></div>
+    <div id="rMsg"></div>
+  </div>
+</main>
+
+<script>
+// ====== ตั้งค่า (แก้ตรงนี้) ======
+const LIFF_ID = 'ใส่_LIFF_ID_ของหน้าส่งรายงาน';
+const REGISTER_URL = 'https://liff.line.me/2013090290-cZipWxOr?mode=register'; // หน้าลงทะเบียน (LIFF ลงเวลาเดิม)
+const API_URL = 'https://script.google.com/macros/s/AKfycbw2Ayz1BGneqqwcghnra2PlE0VWPefLhrxTid8QDWmXrvohCrf3usCQyjCtrTrKFa2N/exec';
+
+const $ = id => document.getElementById(id);
+let userName = '', busy = false;
+
+async function api(body, timeoutMs) {
+  // ไม่ใส่ header Content-Type เพื่อหลีกเลี่ยง CORS preflight ของ Apps Script
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 30000);
+  let res, text;
+  try {
+    res = await fetch(API_URL, {
+      method: 'POST', signal: ctrl.signal,
+      body: JSON.stringify(Object.assign({}, body, { idToken: liff.getIDToken() })),
+    });
+    text = await res.text();
+  } catch (e) {
+    throw new Error(e.name === 'AbortError'
+      ? 'ระบบตอบช้าเกินไป กรุณาลองใหม่อีกครั้ง'
+      : 'เชื่อมต่อระบบไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
+  } finally {
+    clearTimeout(timer);
+  }
+  let data;
+  try { data = JSON.parse(text); }
+  catch (e) { throw new Error('ระบบหลังบ้านมีปัญหา (แจ้งแอดมินให้ตรวจ Apps Script > Executions)'); }
+  if (!data.ok) throw new Error(data.error || 'เกิดข้อผิดพลาด');
+  return data;
+}
+
+// ====== ส่งรายงานไซต์งาน (เปิดด้วย ?mode=report) ======
+const CHUNK = 256 * 1024 * 12;   // 3 MB ต่อช่วง (ต้องเป็นทวีคูณของ 256 KB ตามกติกา Drive)
+const MAX_FILES = 20;
+let rFiles = [], rType = '';
+
+function rMsg(t, kind) { const m = $('rMsg'); m.textContent = t; m.className = kind || ''; }
+function setBar(p) { $('rProg').hidden = false; $('rBar').style.width = Math.round(Math.min(1, p) * 100) + '%'; }
+function fmtSize(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function fileIcon(f) {
+  if (/^image\//.test(f.type)) return '🖼️';
+  if (/^video\//.test(f.type)) return '🎬';
+  if (/pdf$/i.test(f.name)) return '📄';
+  if (/\.(xlsx?|csv)$/i.test(f.name)) return '📊';
+  return '📎';
+}
+
+function renderFiles() {
+  const box = $('rList');
+  box.textContent = '';
+  rFiles.forEach((f, i) => {
+    const row = document.createElement('div');
+    const n = document.createElement('span'); n.className = 'n';
+    n.textContent = (f._id ? '✅ ' : fileIcon(f) + ' ') + f.name;
+    const s = document.createElement('span'); s.className = 's'; s.textContent = fmtSize(f.size);
+    const x = document.createElement('button'); x.textContent = '✕'; x.type = 'button';
+    x.onclick = () => { if (busy) return; rFiles.splice(i, 1); renderFiles(); };
+    row.append(n, s, x);
+    box.appendChild(row);
+  });
+}
+
+// ย่อรูปก่อนส่ง (ด้านยาวไม่เกิน 1600 px) ประหยัดพื้นที่และเน็ต ถ้าย่อไม่ได้ใช้ไฟล์เดิม
+async function shrinkImage(file) {
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type) || !window.createImageBitmap) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.75));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch (e) { return file; }
+}
+
+function blobToBase64(blob) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(String(fr.result).split(',')[1] || '');
+    fr.onerror = () => rej(new Error('อ่านไฟล์ไม่ได้'));
+    fr.readAsDataURL(blob);
+  });
+}
+
+// อัปโหลด 1 ไฟล์ทีละช่วง ถ้าเน็ตหลุดจะถาม Drive ว่าได้ถึงไหนแล้วส่งต่อ (ไม่ต้องเริ่มใหม่)
+async function uploadFile(file, meta, onProgress) {
+  const s = await api(Object.assign({ action: 'uploadStart', name: file.name,
+    mime: file.type || 'application/octet-stream', size: file.size }, meta), 30000);
+  let start = 0, fails = 0;
+  for (;;) {
+    try {
+      const data = await blobToBase64(file.slice(start, Math.min(start + CHUNK, file.size)));
+      const r = await api({ action: 'uploadChunk', uploadUrl: s.uploadUrl, start, total: file.size, data }, 120000);
+      if (r.done) return r.fileId;
+      start = r.next; fails = 0;
+      onProgress(start);
+    } catch (e) {
+      if (++fails > 3 || /อนุมัติ|ไม่ถูกต้อง/.test(e.message)) throw e;
+      showRetry(fails);
+      await sleep(2000 * fails);
+      try {
+        const st = await api({ action: 'uploadStatus', uploadUrl: s.uploadUrl, total: file.size }, 30000);
+        if (st.done) return st.fileId;
+        start = st.next;
+      } catch (_) {}
+    }
+  }
+}
+function showRetry(n) { rMsg(`📶 เน็ตไม่เสถียร กำลังลองส่งต่อ (ครั้งที่ ${n}) อย่าปิดหน้านี้`, 'warn'); }
+
+async function submitReport() {
+  if (busy) return;
+  const site = $('rSite').value, date = $('rDate').value, note = $('rNote').value.trim();
+  if (!site) return rMsg('กรุณาเลือกไซต์งาน', 'err');
+  if (!date) return rMsg('กรุณาเลือกวันที่', 'err');
+  if (!rType) return rMsg('กรุณาเลือกประเภทรายงาน', 'err');
+  if (!rFiles.length) return rMsg('กรุณาเลือกไฟล์อย่างน้อย 1 ไฟล์', 'err');
+  busy = true; $('btnSend').disabled = true; $('btnPick').disabled = true;
+  const meta = { site, date, reportType: rType };
+  try {
+    rMsg('⏳ กำลังเตรียมไฟล์...', 'warn');
+    // ไฟล์ที่ส่งสำเร็จแล้ว (มี _id) จะไม่ส่งซ้ำ ถ้ากดส่งใหม่หลังเน็ตหลุด
+    for (let i = 0; i < rFiles.length; i++) {
+      if (!rFiles[i]._id && !rFiles[i]._ready) {
+        const f = await shrinkImage(rFiles[i]); f._ready = true; rFiles[i] = f;
+      }
+    }
+    renderFiles();
+    const total = rFiles.reduce((a, f) => a + f.size, 0);
+    let done = rFiles.filter(f => f._id).reduce((a, f) => a + f.size, 0);
+    setBar(done / total);
+    for (let i = 0; i < rFiles.length; i++) {
+      const f = rFiles[i];
+      if (f._id) continue;
+      rMsg(`⏳ กำลังส่งไฟล์ ${i + 1}/${rFiles.length} — อย่าปิดหน้านี้`, 'warn');
+      f._id = await uploadFile(f, meta, sent => setBar((done + sent) / total));
+      done += f.size; setBar(done / total); renderFiles();
+    }
+    rMsg('⏳ กำลังบันทึกรายงาน...', 'warn');
+    const r = await api(Object.assign({ action: 'reportSubmit', note, fileIds: rFiles.map(f => f._id) }, meta), 60000);
+    rMsg(`✅ ส่งรายงานแล้ว ${r.count} ไฟล์ — ${r.site}`, 'ok');
+    postReportToChat(r, note);
+    rFiles = []; renderFiles(); $('rNote').value = '';
+  } catch (e) {
+    rMsg('❌ ' + e.message + ' — กด "ส่งรายงาน" อีกครั้งเพื่อส่งต่อ', 'err');
+  } finally {
+    busy = false; $('btnSend').disabled = false; $('btnPick').disabled = false;
+  }
+}
+
+async function postReportToChat(r, note) {
+  const ctx = liff.getContext();
+  if (!ctx || !['utou', 'group', 'room', 'square_chat'].includes(ctx.type)) return;
+  const d = new Date(r.date + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
+  let text = `📋 ส่ง${r.type}แล้ว\n📍 ${r.site}\n📅 ${d}\n📎 ${r.count} ไฟล์\n👤 ${userName}`;
+  if (note) text += `\n📝 ${note.slice(0, 200)}`;
+  try { await liff.sendMessages([{ type: 'text', text }]); } catch (e) { console.log(e); }
+}
+
+function showReport(info) {
+  $('reportView').hidden = false;
+  const sel = $('rSite');
+  sel.innerHTML = '';
+  const first = document.createElement('option'); first.value = ''; first.textContent = '— เลือกไซต์ —';
+  sel.appendChild(first);
+  (info.sites || []).forEach(s => {
+    const o = document.createElement('option'); o.value = s; o.textContent = s; sel.appendChild(o);
+  });
+  // เลือกไซต์ที่ลงเวลาเข้าล่าสุดวันนี้ให้อัตโนมัติ
+  const last = info.today && info.today.length ? info.today[info.today.length - 1] : null;
+  if (last && (info.sites || []).includes(last.site)) sel.value = last.site;
+  const now = new Date();
+  $('rDate').value = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const box = $('rTypes');
+  box.innerHTML = '';
+  (info.reportTypes || []).forEach(t => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = t;
+    b.onclick = () => {
+      rType = t;
+      box.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b));
+    };
+    box.appendChild(b);
+  });
+  $('btnPick').onclick = () => $('rFiles').click();
+  $('rFiles').onchange = e => {
+    const add = Array.from(e.target.files || []).filter(f => f.size > 0);
+    e.target.value = '';
+    rFiles = rFiles.concat(add).slice(0, MAX_FILES);
+    if (rFiles.length >= MAX_FILES) rMsg(`ส่งได้ครั้งละไม่เกิน ${MAX_FILES} ไฟล์`, 'warn');
+    renderFiles();
+  };
+  $('btnSend').onclick = submitReport;
+}
+
+function showNote(icon, title, text, btnLabel) {
+  const v = $('noteView');
+  v.hidden = false; v.textContent = '';
+  const i = document.createElement('div'); i.style.fontSize = '52px'; i.textContent = icon;
+  const h = document.createElement('h2'); h.style.margin = '10px 0 6px'; h.textContent = title;
+  const p = document.createElement('p'); p.style.margin = '0'; p.style.color = '#475467'; p.textContent = text;
+  v.append(i, h, p);
+  if (btnLabel) {
+    const b = document.createElement('button');
+    b.textContent = btnLabel;
+    b.style.cssText = 'width:100%;margin-top:18px;background:#06c755';
+    b.onclick = () => { location.href = REGISTER_URL; };
+    v.appendChild(b);
+  }
+}
+
+async function main() {
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isInClient()) { $('who').textContent = 'กรุณาเปิดผ่านแอป LINE เท่านั้น'; return; }
+    if (!liff.isLoggedIn()) { liff.login(); return; }
+    $('who').textContent = 'กำลังตรวจสอบสิทธิ์...';
+    let info;
+    for (let attempt = 1; ; attempt++) {
+      try { info = await api({ action: 'init' }, 10000); break; }
+      catch (e) {
+        if (attempt >= 3 || !/ช้าเกินไป|เชื่อมต่อ/.test(e.message)) throw e;
+        $('who').textContent = 'กำลังเชื่อมต่อใหม่... (ครั้งที่ ' + (attempt + 1) + ')';
+      }
+    }
+    userName = info.name;
+    $('who').textContent = 'สวัสดี ' + info.name;
+    if (info.status === 'อนุมัติ') return showReport(info);
+    if (info.status === 'รออนุมัติ') return showNote('⏳', 'รออนุมัติ', 'ลงทะเบียนแล้ว กรุณาแจ้งหัวหน้างานให้อนุมัติบัญชี เมื่ออนุมัติแล้วกด "ส่งรายงาน" ในเมนูอีกครั้ง', '✏️ ดู/แก้ไขข้อมูลลงทะเบียน');
+    if (info.status === 'ระงับ') return showNote('⛔', 'บัญชีถูกระงับ', 'กรุณาติดต่อหัวหน้างานหรือผู้ดูแลระบบ');
+    showNote('📝', 'กรุณาลงทะเบียนก่อน', 'ต้องลงทะเบียนและได้รับอนุมัติจากหัวหน้าก่อน จึงจะลงเวลาและส่งรายงานได้', '📝 ไปลงทะเบียน');
+  } catch (e) {
+    $('who').textContent = 'เชื่อมต่อไม่สำเร็จ';
+    showNote('❌', 'เกิดข้อผิดพลาด', e.message + ' — ปิดหน้านี้แล้วลองใหม่');
+  }
+}
+
+main();
+</script>
+</body>
+</html>

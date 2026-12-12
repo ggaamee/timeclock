@@ -8,7 +8,7 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; background: #f2f4f7; color: #1d2939; }
-  header { background: #06c755; color: #fff; padding: 14px 16px; }
+  header { background: #0b7a40; color: #fff; padding: 14px 16px; }
   #who { font-size: 18px; font-weight: 600; }
   #clock { font-size: 14px; opacity: .9; margin-top: 2px; }
   main { padding: 14px; max-width: 520px; margin: 0 auto; }
@@ -19,7 +19,7 @@
   .pill.bad { background: #fee4e2; color: #b42318; }
   .btns { display: flex; gap: 10px; }
   button { flex: 1; padding: 18px 0; font-size: 20px; font-weight: 700; border: 0; border-radius: 14px; color: #fff; font-family: inherit; }
-  #btnIn { background: #06c755; }
+  #btnIn { background: #0b7a40; }
   #btnOut { background: #f04438; }
   button:disabled { background: #d0d5dd !important; }
   #msg { margin: 12px 0; font-size: 16px; text-align: center; min-height: 22px; }
@@ -34,7 +34,7 @@
   #regView p { margin: 0 0 14px; color: #667085; font-size: 14px; }
   #regView label { display: block; font-size: 15px; margin: 12px 0 4px; font-weight: 600; }
   #regView input { width: 100%; padding: 12px; font-size: 17px; border: 1px solid #d0d5dd; border-radius: 10px; font-family: inherit; }
-  #btnReg { width: 100%; margin-top: 18px; background: #06c755; }
+  #btnReg { width: 100%; margin-top: 18px; background: #0b7a40; }
   #confirm[hidden] { display: none !important; }
 </style>
 </head>
@@ -42,7 +42,7 @@
 <header>
   <div id="who">กำลังโหลด...</div>
   <div id="clock"></div>
-  <div style="font-size:11px;opacity:.7">v16</div>
+  <div id="ver" style="font-size:11px;opacity:.7">ลงเวลา · v1.1.1</div>
 </header>
 <main>
   <div id="regView" hidden>
@@ -86,7 +86,7 @@
 <div id="confirm" hidden style="position:fixed;inset:0;background:rgba(16,24,40,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:10">
   <div style="background:#fff;border-radius:16px;padding:20px;max-width:420px;width:100%">
     <div id="cfText" style="font-size:18px;white-space:pre-line;margin-bottom:16px;line-height:1.5"></div>
-    <button id="cfYes" style="width:100%;background:#06c755;margin-bottom:10px"></button>
+    <button id="cfYes" style="width:100%;background:#0b7a40;margin-bottom:10px"></button>
     <button id="cfNo" style="width:100%;background:#475467;font-size:16px;margin-bottom:10px"></button>
     <button id="cfCancel" style="width:100%;background:#fff;color:#475467;font-size:16px;padding:10px 0">ยกเลิก</button>
   </div>
@@ -329,7 +329,7 @@ function showGoRegister() {
   v.innerHTML = '<div style="text-align:center"><div style="font-size:52px">📝</div>' +
     '<h2 style="margin:10px 0 6px">กรุณาลงทะเบียนก่อน</h2>' +
     '<p>ต้องลงทะเบียนและได้รับอนุมัติจากหัวหน้าก่อน จึงจะลงเวลาและส่งรายงานได้</p>' +
-    '<button id="goReg" style="width:100%;background:#06c755">📝 ไปลงทะเบียน</button></div>';
+    '<button id="goReg" style="width:100%;background:#0b7a40">📝 ไปลงทะเบียน</button></div>';
   $('goReg').onclick = () => { location.href = REGISTER_URL; };
 }
 
@@ -387,12 +387,8 @@ async function main() {
     $('who').textContent = 'กำลังตรวจสอบสิทธิ์...';
     // ซ่อนหน้าลงเวลาไว้ก่อนจนกว่าจะรู้สถานะ ทั้งสองปุ่มจะได้เห็นหน้าเดียวกันเป๊ะ
     $('clockView').hidden = true;
-    // เคยอนุมัติแล้วบนเครื่องนี้ → เปิดกล้อง/GPS ล่วงหน้าเพื่อความเร็ว (คนที่ยังไม่อนุมัติจะไม่ถูกขอสิทธิ์กล้อง)
-    let camStarted = false;
-    if (!isRegister && store.get('tc_approved') === '1') {
-      camStarted = true;
-      startCamera().then(startGps);
-    }
+    // ตรวจสิทธิ์กับระบบให้เสร็จก่อน แล้วค่อยขออนุญาตกล้อง/GPS (เฉพาะคนที่อนุมัติแล้ว)
+    const camStarted = false;
 
     let info;
     for (let attempt = 1; ; attempt++) {
@@ -405,6 +401,7 @@ async function main() {
       }
     }
     userName = info.name;
+    $('ver').textContent += '.' + (info.codeVersion || '?'); // v1.1.1.17 — ขึ้น ? = ยังไม่ได้ Deploy โค้ดใหม่
     $('who').textContent = 'สวัสดี ' + info.name;
     store.set('tc_approved', info.status === 'อนุมัติ' ? '1' : '0');
 

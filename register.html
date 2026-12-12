@@ -29,7 +29,7 @@
 <body>
 <header>
   <div id="who">กำลังโหลด...</div>
-  <div style="font-size:11px;opacity:.7">ลงทะเบียน g3</div>
+  <div id="ver" style="font-size:11px;opacity:.7">ลงทะเบียน · v1.1.1</div>
 </header>
 <main>
   <!-- ฟอร์มลงทะเบียน -->
@@ -158,6 +158,7 @@ async function main() {
       }
     }
     $('who').textContent = 'สวัสดี ' + info.name;
+    $('ver').textContent += '.' + (info.codeVersion || '?'); // v1.1.1.17 — ขึ้น ? = ยังไม่ได้ Deploy โค้ดใหม่
     if (info.status === 'อนุมัติ') {
       showStatus('✅', 'ลงทะเบียนแล้ว', '#067647', [['👤 ชื่อ', info.fullName], ['📞 เบอร์โทร', info.phone]],
         'บัญชีนี้อนุมัติแล้ว ใช้ปุ่ม <b>"ลงเวลา"</b> และ <b>"ส่งรายงาน"</b> ในเมนูได้เลย<br>ถ้าต้องการแก้ข้อมูล กรุณาแจ้งหัวหน้างาน');

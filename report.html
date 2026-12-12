@@ -8,7 +8,7 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, "Sukhumvit Set", "Noto Sans Thai", sans-serif; background: #f2f4f7; color: #1d2939; }
-  header { background: #06c755; color: #fff; padding: 14px 16px; }
+  header { background: #0b7a40; color: #fff; padding: 14px 16px; }
   #who { font-size: 18px; font-weight: 600; }
   main { padding: 14px; max-width: 520px; margin: 0 auto; }
   button { flex: 1; padding: 18px 0; font-size: 20px; font-weight: 700; border: 0; border-radius: 14px; color: #fff; font-family: inherit; }
@@ -23,15 +23,15 @@
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   button.chip { flex: none; padding: 10px 14px; font-size: 15px; font-weight: 600; background: #fff;
     color: #344054; border: 1px solid #d0d5dd; border-radius: 999px; }
-  button.chip.on { background: #06c755; color: #fff; border-color: #06c755; }
+  button.chip.on { background: #0b7a40; color: #fff; border-color: #0b7a40; }
   #btnPick { width: 100%; background: #f2f4f7; color: #344054; border: 1px dashed #98a2b3; font-size: 17px; padding: 14px 0; }
   #rList div { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eaecf0; font-size: 14px; }
   #rList span.n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #rList span.s { color: #667085; }
   #rList button { flex: none; background: none; color: #b42318; font-size: 18px; padding: 4px 8px; }
-  #btnSend { width: 100%; margin-top: 18px; background: #06c755; }
+  #btnSend { width: 100%; margin-top: 18px; background: #0b7a40; }
   #rProg { height: 8px; background: #eaecf0; border-radius: 99px; overflow: hidden; margin-top: 12px; }
-  #rBar { height: 100%; width: 0; background: #06c755; transition: width .3s; }
+  #rBar { height: 100%; width: 0; background: #0b7a40; transition: width .3s; }
   #rMsg { margin-top: 10px; text-align: center; font-size: 15px; min-height: 20px; }
   #rDone { margin-top: 14px; padding: 14px; background: #ecfdf3; border: 1px solid #abefc6; border-radius: 12px; white-space: pre-line; font-size: 15px; line-height: 1.6; color: #054f31; }
   #rMsg.ok { color: #067647; font-weight: 600; } #rMsg.err { color: #b42318; } #rMsg.warn { color: #b54708; }
@@ -40,7 +40,7 @@
 <body>
 <header>
   <div id="who">กำลังโหลด...</div>
-  <div style="font-size:11px;opacity:.7">ส่งรายงาน r6</div>
+  <div id="ver" style="font-size:11px;opacity:.7">ส่งรายงาน · v1.1.1</div>
 </header>
 <main>
   <div id="noteView" hidden></div>
@@ -320,7 +320,7 @@ function showNote(icon, title, text, btnLabel) {
   if (btnLabel) {
     const b = document.createElement('button');
     b.textContent = btnLabel;
-    b.style.cssText = 'width:100%;margin-top:18px;background:#06c755';
+    b.style.cssText = 'width:100%;margin-top:18px;background:#0b7a40';
     b.onclick = () => { location.href = REGISTER_URL; };
     v.appendChild(b);
   }
@@ -341,6 +341,7 @@ async function main() {
       }
     }
     userName = info.name;
+    $('ver').textContent += '.' + (info.codeVersion || '?'); // v1.1.1.17 — ขึ้น ? = ยังไม่ได้ Deploy โค้ดใหม่
     $('who').textContent = 'สวัสดี ' + info.name;
     if (info.status === 'อนุมัติ') return showReport(info);
     if (info.status === 'รออนุมัติ') return showNote('⏳', 'รออนุมัติ', 'ลงทะเบียนแล้ว กรุณาแจ้งหัวหน้างานให้อนุมัติบัญชี เมื่ออนุมัติแล้วกด "ส่งรายงาน" ในเมนูอีกครั้ง', '✏️ ดู/แก้ไขข้อมูลลงทะเบียน');
